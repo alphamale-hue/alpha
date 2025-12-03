@@ -5,7 +5,7 @@
 	<meta charset="UTF-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1.0">
 	<title>Video Player</title>
-	
+
 	<style>
 		body {
 			margin: 0;
@@ -16,14 +16,13 @@
 			background: linear-gradient(135deg, #0d0d0f, #1d1d24);
 			color: white;
 		}
-		
+
 		.content {
 			flex: 1;
 			padding: 40px 0;
 			text-align: center;
 		}
-		
-		/* SMALL RECTANGLE */
+
 		.video-box {
 			width: 95%;
 			max-width: 380px;
@@ -32,74 +31,189 @@
 			padding: 12px;
 			border-radius: 12px;
 			border: 1px solid rgba(255, 255, 255, 0.1);
+			position: relative;
 		}
-		
-		.video-box video {
+
+		video {
 			width: 100%;
-			aspect-ratio: 16 / 9;
+			aspect-ratio: 16/9;
 			object-fit: contain;
 			background: black;
 			border-radius: 12px;
 			display: block;
 		}
-		
+
+		/* Loader */
+		.loader {
+			position: absolute;
+			top: 50%;
+			left: 50%;
+			transform: translate(-50%, -50%);
+			border: 4px solid rgba(255, 255, 255, 0.2);
+			border-top: 4px solid white;
+			width: 40px;
+			height: 40px;
+			border-radius: 50%;
+			animation: spin 1s linear infinite;
+			display: none;
+		}
+
+		@keyframes spin {
+			100% { transform: translate(-50%, -50%) rotate(360deg); }
+		}
+
 		footer {
 			padding: 15px;
 			text-align: center;
 			border-top: 1px solid rgba(255, 255, 255, 0.1);
 			opacity: 0.7;
 		}
+
+		/* Speed Button */
+		.speed-btn {
+			position: absolute;
+			right: 12px;
+			top: 12px;
+			background: rgba(0, 0, 0, 0.6);
+			padding: 5px 10px;
+			border-radius: 8px;
+			font-size: 13px;
+			cursor: pointer;
+			user-select: none;
+		}
 	</style>
 </head>
 
 <body>
-	
+
 	<div class="content">
 		<h2>Desi MMS - alpha</h2>
-		
+
 		<div class="video-box">
-			<video controls controlsList="nodownload" oncontextmenu="return false">
+
+			<div class="loader" id="loader"></div>
+
+			<div class="speed-btn" id="speedBtn">1x</div>
+
+			<video id="player" controls controlsList="nodownload" oncontextmenu="return false">
 				<source src="" type="video/mp4">
 				Your browser does not support the video tag.
 			</video>
+
 		</div>
 	</div>
-	
+
 	<footer>
 		© 2025 Made With ❤️ By alpha
 	</footer>
-	
-	<!-- 🚀 GOOGLE SHEET + DIRECT JSON LOADER -->
-	<script>
-		// 🔥 Your Google Sheet JSON (Opensheet)
-		const sheetJSON = "https://opensheet.elk.sh/1X7APX7W-PvOF7p2XFmeP91-o9Cx3HLAY7xDwYl2sOds/Sheet1";
 
-		// Read ID from URL: ?id=sha62d16gh
+	<!-- Load From Google Sheet -->
+	<script>
+
+		const sheetJSON = "https://opensheet.elk.sh/1X7APX7W-PvOF7p2XFmeP91-o9Cx3HLAY7xDwYl2sOds/Sheet1";
 		const params = new URLSearchParams(window.location.search);
 		const pageID = params.get("id");
 
-		if (!pageID) {
-			alert("Error: Missing video ID");
-		}
+		const video = document.getElementById('player');
+		const loader = document.getElementById('loader');
 
-		// Fetch JSON sheet
+		// Load Video
 		fetch(sheetJSON)
 			.then(res => res.json())
 			.then(data => {
-
 				const match = data.find(row => row.id === pageID);
-
 				if (!match) {
-					alert("Video not found for ID: " + pageID);
+					alert("Video Not Found!");
 					return;
 				}
-
-				// Load video
 				document.querySelector("video source").src = match.video;
-				document.querySelector("video").load();
+				video.load();
 			});
+
+		/* Loader */
+		video.addEventListener("waiting", () => loader.style.display = "block");
+		video.addEventListener("playing", () => loader.style.display = "none");
+
+		/* Auto Fullscreen on Play */
+		video.addEventListener("play", () => {
+			if (video.requestFullscreen) video.requestFullscreen();
+		});
+
+		/* Speed Control */
+		let speeds = [1, 1.25, 1.5, 1.75, 2];
+		let sIndex = 0;
+
+		document.getElementById("speedBtn").onclick = () => {
+			sIndex = (sIndex + 1) % speeds.length;
+			video.playbackRate = speeds[sIndex];
+			document.getElementById("speedBtn").innerText = speeds[sIndex] + "x";
+		};
+
+		/* Double Tap Seek */
+		let lastTap = 0;
+		video.addEventListener("touchend", (e) => {
+			let currentTime = new Date().getTime();
+			let tapLength = currentTime - lastTap;
+
+			if (tapLength < 300 && tapLength > 0) {
+				let x = e.changedTouches[0].clientX;
+				let mid = window.innerWidth / 2;
+
+				if (x < mid) video.currentTime -= 10;
+				else video.currentTime += 10;
+			}
+			lastTap = currentTime;
+		});
+
+		/* Swipe Gestures */
+		let startX, startY;
+
+		video.addEventListener("touchstart", (e) => {
+			startX = e.touches[0].clientX;
+			startY = e.touches[0].clientY;
+		});
+
+		video.addEventListener("touchmove", (e) => {
+			let endX = e.touches[0].clientX;
+			let endY = e.touches[0].clientY;
+
+			let diffX = endX - startX;
+			let diffY = endY - startY;
+
+			// Volume Swipe
+			if (Math.abs(diffY) > Math.abs(diffX)) {
+				if (diffY < 0) video.volume = Math.min(video.volume + 0.02, 1);
+				else video.volume = Math.max(video.volume - 0.02, 0);
+			}
+
+			// Brightness Swipe (Screen overlay)
+			if (!document.getElementById("brightLayer")) {
+				let bright = document.createElement("div");
+				bright.id = "brightLayer";
+				bright.style.position = "fixed";
+				bright.style.top = "0";
+				bright.style.left = "0";
+				bright.style.width = "100%";
+				bright.style.height = "100%";
+				bright.style.pointerEvents = "none";
+				bright.style.background = "rgba(255,255,255,0)";
+				bright.style.transition = "0.1s";
+				document.body.appendChild(bright);
+			}
+
+			let layer = document.getElementById("brightLayer");
+			let brightness = Math.min(Math.max((startY - endY) / 500, 0), 0.5);
+			layer.style.background = `rgba(255,255,255,${brightness})`;
+		});
+
+		video.addEventListener("touchend", () => {
+			if (document.getElementById("brightLayer")) {
+				document.getElementById("brightLayer").style.background = "rgba(255,255,255,0)";
+			}
+		});
+
 	</script>
-	
+
 </body>
 
 </html>
